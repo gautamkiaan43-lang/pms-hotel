@@ -17,6 +17,7 @@ const workflowRoutes = require('./routes/workflowRoutes');
 const ragRoutes = require('./routes/ragRoutes');
 const revenueRoutes = require('./routes/revenueRoutes');
 const activityRoutes = require('./routes/activityRoutes');
+const whatsappRoutes = require('./routes/whatsappRoutes');
 const errorMiddleware = require('./middleware/errorMiddleware');
 
 const app = express();
@@ -28,13 +29,15 @@ app.use(cors({
   credentials: true
 }));
 
-// Rate Limiter
-const limiter = rateLimit({
-  windowMs: 15 * 60 * 1000, // 15 minutes
-  max: 200,
-  message: 'Too many requests from this IP, please try again later.'
-});
-app.use('/api', limiter);
+// Rate Limiter (Disabled in Development)
+if (process.env.NODE_ENV === 'production') {
+  const limiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 200,
+    message: 'Too many requests from this IP, please try again later.'
+  });
+  app.use('/api', limiter);
+}
 
 // Body and Cookie Parser
 app.use(express.json({ limit: '10mb' }));
@@ -52,9 +55,14 @@ app.use('/api/plans', planRoutes);
 app.use('/api/mews', mewsRoutes);
 app.use('/api/stats', statsRoutes);
 app.use('/api/workflows', workflowRoutes);
+const conversationRoutes = require('./routes/conversationRoutes');
+
 app.use('/api/rag', ragRoutes);
 app.use('/api/revenue', revenueRoutes);
 app.use('/api/activity-logs', activityRoutes);
+app.use('/api/webhooks/whatsapp', whatsappRoutes);
+app.use('/api/conversations', conversationRoutes);
+
 // Centralized Error Handling Middleware
 app.use(errorMiddleware);
 

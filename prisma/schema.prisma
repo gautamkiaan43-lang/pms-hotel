@@ -109,6 +109,8 @@ model Message {
   conversationId Int          @map("conversation_id")
   senderType     String       @map("sender_type")
   content        String       @db.Text
+  toolCalls      Json?        @map("tool_calls")
+  toolCallId     String?      @map("tool_call_id")
   channel        String       @default("WhatsApp")
   createdAt      DateTime     @default(now()) @map("created_at")
   conversation   Conversation @relation(fields: [conversationId], references: [id])
@@ -191,6 +193,8 @@ model Hotel {
   whatsappConnected   Boolean  @default(false) @map("whatsapp_connected")
   whatsappApiKey      String?  @map("whatsapp_api_key") @db.Text
   whatsappPhoneId     String?  @map("whatsapp_phone_id")
+  whatsappAppSecret   String?  @map("whatsapp_app_secret") @db.Text
+  whatsappVerifyToken String?  @map("whatsapp_verify_token")
   smtpHost            String?  @map("smtp_host")
   smtpPort            Int?     @map("smtp_port")
   smtpUser            String?  @map("smtp_user")
@@ -200,6 +204,8 @@ model Hotel {
   pmsBaseUrl          String?  @map("pms_base_url") @db.Text
   workflows           Workflow[]
   knowledgeDocs       KnowledgeDocument[]
+  settings            HotelSettings?
+  services            HotelService[]
 
   @@map("hotels")
 }
@@ -277,4 +283,112 @@ model KnowledgeDocument {
 
   @@index([hotelId], map: "knowledge_documents_hotel_id_fkey")
   @@map("knowledge_documents")
+}
+
+model HotelSettings {
+  hotelId      Int      @id @map("hotel_id")
+  currencyCode String   @default("USD") @map("currency_code")
+  timezone     String   @default("UTC")
+  language     String   @default("en")
+  hotel        Hotel    @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+
+  @@map("hotel_settings")
+}
+
+model HotelService {
+  id            Int     @id @default(autoincrement())
+  hotelId       Int     @map("hotel_id")
+  mewsServiceId String  @map("mews_service_id")
+  name          String
+  category      String
+  active        Boolean @default(true)
+  hotel         Hotel   @relation(fields: [hotelId], references: [id], onDelete: Cascade)
+  
+  @@unique([hotelId, mewsServiceId])
+  @@index([hotelId, category])
+  @@map("hotel_services")
+}
+
+model BookingLock {
+  id        String   @id @default(uuid())
+  hotelId   Int      @map("hotel_id")
+  serviceId String   @map("service_id")
+  startDate DateTime @map("start_date")
+  endDate   DateTime @map("end_date")
+  expiresAt DateTime @map("expires_at")
+  
+  @@unique([hotelId, serviceId, startDate, endDate])
+  @@index([expiresAt])
+  @@map("booking_locks")
+}
+
+model ToolExecutionLog {
+  toolCallId      String   @id @map("tool_call_id")
+  conversationId  Int      @map("conversation_id")
+  mewsRequestId   String?  @unique @map("mews_request_id")
+  hotelId         Int      @map("hotel_id")
+  guestId         Int      @map("guest_id")
+  toolName        String   @map("tool_name")
+  requestPayload  String   @db.Text @map("request_payload")
+  responsePayload String?  @db.Text @map("response_payload")
+  status          String   // "PENDING", "SUCCESS", "FAILED"
+  mewsEntityId    String?  @map("mews_entity_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  
+  @@index([status, createdAt])
+  @@map("tool_execution_logs")
+}
+
+model ReservationCache {
+  id            String   @id // Mews Reservation ID
+  hotelId       Int      @map("hotel_id")
+  guestId       Int      @map("guest_id")
+  pmsGuestId    String   @map("pms_guest_id")
+  payload       String   @db.Text // Full Mews reservation object
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  
+  @@index([hotelId, guestId])
+  @@map("reservation_caches")
+}
+
+model PaymentTransactionLog {
+  id             String   @id @default(uuid())
+  toolCallId     String   @unique @map("tool_call_id")
+  hotelId        Int      @map("hotel_id")
+  guestId        Int      @map("guest_id")
+  amount         Float
+  currency       String
+  status         String   // "REQUESTED", "PAID", "FAILED"
+  mewsPaymentId  String?  @map("mews_payment_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  
+  @@map("payment_transaction_logs")
+}
+
+model TransactionStateLog {
+  id             String   @id @default(uuid())
+  toolCallId     String   @unique @map("tool_call_id")
+  mewsRequestId  String?  @map("mews_request_id")
+  payloadHash    String   @db.VarChar(255) @map("payload_hash")
+  category       String   // "BOOKING", "PAYMENT", "CANCELLATION"
+  state          String   // "PRE_FLIGHT", "MEWS_EXECUTED", "DB_COMMITTED", "AMBIGUOUS"
+  retryCount     Int      @default(0) @map("retry_count")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  
+  @@index([payloadHash, createdAt])
+  @@index([state])
+  @@map("transaction_state_logs")
+}
+
+model AuditCorrectionLog {
+  id               Int      @id @default(autoincrement())
+  toolCallId       String   @map("tool_call_id")
+  correctionReason String   @db.Text @map("correction_reason")
+  originalState    String   @map("original_state")
+  newState         String   @map("new_state")
+  createdAt        DateTime @default(now()) @map("created_at")
+  
+  @@map("audit_correction_logs")
 }
